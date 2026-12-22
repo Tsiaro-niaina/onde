@@ -2,6 +2,10 @@
 
 **Un synthétiseur Android qui se joue à deux mains, devant la caméra frontale.** La main gauche choisit l’accord. La droite contrôle le renversement, le volume et le filtre. Inclinez la paume gauche pour passer du majeur au mineur.
 
+**[Télécharger Onde pour Android (.apk)](https://github.com/Tsiaro-niaina/onde/releases/latest/download/Onde.apk)** · [Notes de version](https://github.com/Tsiaro-niaina/onde/releases/latest) · [SHA-256](https://github.com/Tsiaro-niaina/onde/releases/latest/download/Onde.apk.sha256)
+
+Sur un téléphone **Android 9 ou plus récent, ARM64**, ouvrez le fichier téléchargé et suivez les indications d’Android. L’APK de test est signé avec la clé de développement d’Onde.
+
 ![Écran de jeu d’Onde en paysage, avec le cadre de détection au centre et les commandes de tonalité, de timbre et d’enregistrement en bas](docs/images/onde-accueil.png)
 
 *Capture de la version 0.3.4 sur Android, en attente des deux mains.*
@@ -26,7 +30,7 @@ Avec la tonalité **La** et le mode droitier par défaut, essayez ces trois gest
 
 Dans **Apprendre**, le tutoriel interactif et deux études, *Marée* et *Reflets*, permettent de travailler les transitions. Cinq timbres sont disponibles. Le bouton **WAV** enregistre le son de l’instrument.
 
-## Compiler et installer
+## Compiler depuis les sources
 
 Le projet cible **Android 9 ou plus récent**, sur ARM64 avec caméra frontale. La compatibilité avec les appareils à pages mémoire de 16 Kio reste à vérifier.
 
