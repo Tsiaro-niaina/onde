@@ -1,4 +1,4 @@
-# Onde
+<h1><img src="app/src/main/res/drawable-nodpi/onde.png" width="54" height="54" align="absmiddle" alt=""> Onde</h1>
 
 **Un synthétiseur Android qui se joue à deux mains, devant la caméra frontale.** La main gauche choisit l’accord. La droite contrôle le renversement, le volume et le filtre. Inclinez la paume gauche pour passer du majeur au mineur.
 
@@ -8,7 +8,14 @@ Sur un téléphone **Android 9 ou plus récent, ARM64**, ouvrez le fichier tél�
 
 ![Écran de jeu d’Onde en paysage, avec le cadre de détection au centre et les commandes de tonalité, de timbre et d’enregistrement en bas](docs/images/onde-accueil.png)
 
-*Capture de la version 0.3.4 sur Android, en attente des deux mains.*
+*Onde 0.4.0 sur Android, en attente des deux mains.*
+
+<details>
+<summary>Voir la grille des douze tonalités</summary>
+
+![Douze tonalités, avec la note active en vert menthe](docs/images/onde-tonalite.png)
+
+</details>
 
 Onde est une adaptation native de [Gesture Synth](https://github.com/ericwei97-cloud/gesture-synth), créé par **Eric Wei**. Le moteur musical est écrit en Rust. Android gère la caméra, l’interface et la sortie audio. Le suivi MediaPipe s’exécute sur le téléphone, sans accès Internet ni microphone.
 
@@ -61,7 +68,7 @@ La clé de développement `debug.jks` est créée localement. Conservez-la pour 
 
 ## Performances et limites
 
-Commencez avec le profil **Équilibré**. **Réglages → Comparer CPU et GPU** permet de choisir le moteur adapté au téléphone. Si Android signale une chauffe modérée, Onde réduit la cadence de traitement.
+Commencez avec le profil **Équilibré**. **Réglages → Test CPU / GPU** permet de choisir le moteur adapté au téléphone. Si Android signale une chauffe modérée, Onde réduit la cadence de traitement.
 
 Sur un Samsung SM-G988U1 en profil économique, la version 0.3.4 a analysé environ 15 images par seconde pendant les séquences où les deux mains restaient visibles. Ce chiffre mesure la cadence du suivi. La précision des accords, les pertes de mains et la latence jusqu’au haut-parleur nécessitent des mesures distinctes.
 

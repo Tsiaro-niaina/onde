@@ -48,7 +48,7 @@ La résolution disponible la plus proche du format visé est choisie à l’ouve
 
 ### Choix du moteur
 
-Réglages → Comparer CPU et GPU utilise la première image où deux mains sont reconnues, pendant un délai maximal de 30 secondes. L'image reste en mémoire le temps du test. Pour chaque moteur, quatre passages de chauffe précèdent onze passages chronométrés. Le modèle CPU est fermé avant de charger le GPU. La médiane GPU doit être au moins 15 % plus rapide et chaque passage mesuré doit reconnaître deux mains. Le choix est mémorisé sur cet appareil. En cas d’exception GPU, de test non concluant ou de mémoire basse signalée à l’ouverture, le CPU est utilisé. En cas de pression mémoire ponctuelle, la préférence reste inchangée. Ce microbenchmark ne vérifie ni les mouvements, ni les inversions de main, ni la consommation sur la durée.
+Réglages → Test CPU / GPU utilise la première image où deux mains sont reconnues, pendant un délai maximal de 30 secondes. L'image reste en mémoire le temps du test. Pour chaque moteur, quatre passages de chauffe précèdent onze passages chronométrés. Le modèle CPU est fermé avant de charger le GPU. La médiane GPU doit être au moins 15 % plus rapide et chaque passage mesuré doit reconnaître deux mains. Le choix est mémorisé sur cet appareil. En cas d’exception GPU, de test non concluant ou de mémoire basse signalée à l’ouverture, le CPU est utilisé. En cas de pression mémoire ponctuelle, la préférence reste inchangée. Ce microbenchmark ne vérifie ni les mouvements, ni les inversions de main, ni la consommation sur la durée.
 
 ## Protocole sur appareil
 
@@ -77,3 +77,11 @@ Le [script publié du site](https://gesture-synth-weld.vercel.app/assets/index-A
 Onde conserve son premier contrôle d’ouverture par rapport à la paume puis ajoute le contrôle horizontal après la rotation de l’image. Le signe de l’aire orientée entre la base des doigts et l’axe poignet–majeur estime la face de la main avec les points 2D. Cette approximation peut diverger si la main est vue de profil. Le contrôle supplémentaire s’applique uniquement à la main d’accord. Il ne modifie ni les gestes musicaux ni la commande d’octave. Le bit 19 de la pose envoyée à Java indique un pouce filtré. Le compteur `filteredThumb` additionne ces cas sur les images à deux mains. Il ne suffit pas à déterminer si le pouce était volontairement ouvert.
 
 Le test de régression simule à 35° un pouce contre l’index, puis un pouce ouvert, pour les deux mains d’accord et deux rapports d’image. Avant correction la pose inclinée avec le pouce contre l’index donnait II mineur. La version 0.3.4 donne I mineur, puis II mineur lorsque le pouce est ouvert. La main d’expression garde son octave basse.
+
+## Interface et menus en 0.4.0
+
+Le logo au crayon est partagé entre l’icône Android adaptative et la scène de jeu. AAPT2 compile les ressources avant la compilation Java et génère la classe R. Les commandes de la barre inférieure ont une hauteur de 48 dp. La tonalité se sélectionne dans une grille de douze notes. Les réglages passent sur une colonne lorsque la largeur disponible est insuffisante.
+
+À l’ouverture d’un menu, GlassPane demande à PixelCopy un extrait réduit de la fenêtre de jeu, limité à 220 × 150 pixels. Seul le dessin de l’interface sous le panneau est utilisé. Aucune image n’est enregistrée. GlassOptics applique un flou séparable et déplace les échantillons près des bords pour imiter la réfraction. Le reflet et la teinte sont ensuite dessinés par le panneau.
+
+Le fond reste fixe pendant que le menu est ouvert. Une nouvelle mesure de taille peut déclencher une nouvelle capture. Si la copie échoue, le panneau conserve son fond teinté. La fermeture invalide les copies en cours et libère la référence au bitmap. Le calcul du verre est indépendant de la caméra et du moteur audio. Les tests vérifient le flou, la symétrie, le bord et la conservation des couleurs.

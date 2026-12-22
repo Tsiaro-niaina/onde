@@ -46,7 +46,7 @@ Choisir la tonalité parmi les douze notes, puis Warm Synth, Bright Synth, Retro
 
 Commencer en profil équilibré. Si Android signale une chauffe modérée ou le mode économie d’énergie, le profil effectif devient économique. Le choix de l’utilisateur, le mode gaucher et le moteur validé sont conservés après relance. En l’absence de mains, le dessin et le traitement ralentissent, puis le son se met en veille hors enregistrement.
 
-Dans **Réglages → Comparer CPU et GPU**, présenter deux paumes à bonne distance. L’application réutilise une image en mémoire pendant quelques secondes sans l’enregistrer. Elle conserve le GPU uniquement si les deux mains restent reconnues sur les passages mesurés et que la médiane baisse d’au moins 15 %. **Revenir au CPU** reste disponible si la mémoire, la batterie ou la qualité du suivi se dégradent. Un test sur image fixe ne prédit pas tous les coûts pendant le jeu.
+Dans **Réglages → Test CPU / GPU**, présenter deux paumes à bonne distance. L’application réutilise une image en mémoire pendant quelques secondes sans l’enregistrer. Elle conserve le GPU uniquement si les deux mains restent reconnues sur les passages mesurés et que la médiane baisse d’au moins 15 %. **Revenir au CPU** reste disponible si la mémoire, la batterie ou la qualité du suivi se dégradent. Un test sur image fixe ne prédit pas tous les coûts pendant le jeu.
 
 Pour recueillir les mesures d’une installation existante sur Fedora avec adb et Python 3, exécuter depuis la racine du projet.
 
