@@ -85,26 +85,39 @@ public class Main extends Activity {
   Sound sound;
   Vision vision;
   Stage stage;
-  Button record, settings, lesson;
+  TextView record;
+  ImageView recordIcon;
+  boolean recordingShown;
   long since;
 
   int dp(int n) {
     return Math.round(n * getResources().getDisplayMetrics().density);
   }
 
-  Button button(LinearLayout row, String label, Runnable click) {
-    Button b = new Button(this);
-    b.setAllCaps(false);
-    b.setTextSize(14);
-    b.setText(label);
-    b.setTextColor(MINT);
-    b.setBackgroundColor(0xff192932);
-    b.setPadding(0, 0, 0, 0);
-    b.setOnClickListener(v -> click.run());
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
-    lp.setMargins(dp(2), 0, dp(2), 0);
-    row.addView(b, lp);
-    return b;
+  private TextView control(LinearLayout row, int iconId, String label, int color, float weight) {
+    LinearLayout button = new LinearLayout(this);
+    button.setGravity(Gravity.CENTER);
+    button.setFocusable(true);
+    button.setMinimumHeight(dp(48));
+    button.setBackground(GlassMenu.surface(this, 0xff263d48, 0xff192a35, 0x4c9bc1c6, 15));
+    ImageView icon = GlassMenu.icon(this, iconId, color);
+    if (iconId == R.drawable.ic_record) recordIcon = icon;
+    button.addView(icon, dp(19), dp(19));
+    TextView text = GlassMenu.label(this, label, 14, 0xffebf8f6);
+    text.setMaxLines(1);
+    text.setAutoSizeTextTypeUniformWithConfiguration(
+        10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+    int gap = dp(7);
+    text.setPadding(gap, 0, 0, 0);
+    button.addView(text, -2, dp(42));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), weight);
+    if (row.getChildCount() != 0) lp.leftMargin = dp(7);
+    row.addView(button, lp);
+    return text;
+  }
+
+  private void action(TextView text, Runnable click) {
+    ((View) text.getParent()).setOnClickListener(v -> click.run());
   }
 
   protected void onCreate(Bundle b) {
@@ -117,82 +130,83 @@ public class Main extends Activity {
     LinearLayout page = new LinearLayout(this);
     page.setOrientation(LinearLayout.VERTICAL);
     page.setBackgroundColor(INK);
+    page.setPadding(dp(12), 0, dp(12), dp(8));
     page.setOnApplyWindowInsetsListener(
         (v, i) -> {
           v.setPadding(
-              i.getSystemWindowInsetLeft() + dp(8),
+              i.getSystemWindowInsetLeft() + dp(12),
               i.getSystemWindowInsetTop(),
-              i.getSystemWindowInsetRight() + dp(8),
-              i.getSystemWindowInsetBottom() + dp(6));
+              i.getSystemWindowInsetRight() + dp(12),
+              i.getSystemWindowInsetBottom() + dp(8));
           return i;
         });
     stage = new Stage();
     page.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout row = new LinearLayout(this);
     page.addView(row);
-    Button tonic = button(row, KEYS[key], () -> {});
-    tonic.setOnClickListener(
-        v ->
-            new AlertDialog.Builder(this)
-                .setTitle("Tonalité")
-                .setItems(
-                    KEYS,
-                    (d, i) -> {
-                      key = i;
-                      tonic.setText(KEYS[i]);
-                    })
-                .show());
-    Button tone = button(row, PATCH[patch], () -> {});
-    tone.setOnClickListener(
-        v ->
-            new AlertDialog.Builder(this)
-                .setTitle("Instrument")
-                .setItems(
-                    PATCH,
-                    (d, i) -> {
-                      patch = i;
-                      tone.setText(PATCH[i]);
-                    })
-                .show());
-    lesson =
-        button(
-            row,
-            "Apprendre",
-            () ->
-                new AlertDialog.Builder(this)
-                    .setTitle("Atelier")
-                    .setItems(
-                        new String[] {
-                          "Jeu libre",
-                          "Tutoriel interactif",
-                          "Étude originale · Marée",
-                          "Étude originale · Reflets",
-                          "Guide des gestes"
-                        },
-                        (d, i) -> {
-                          if (i == 4) {
-                            guide();
-                            return;
-                          }
-                          mode = i;
-                          step = 0;
-                          since = 0;
-                        })
-                    .show());
-    record =
-        button(
-            row,
-            "●  WAV",
-            () -> {
-              if (sound == null) return;
-              File f =
-                  new File(
-                      getExternalFilesDir(Environment.DIRECTORY_MUSIC),
-                      "Onde-" + System.currentTimeMillis() + ".wav");
-              if (!sound.recording) Toast.makeText(this, f.toString(), Toast.LENGTH_LONG).show();
-              sound.record(f);
-            });
-    settings = button(row, "Réglages", this::options);
+    TextView tonic = control(row, R.drawable.ic_note, KEYS[key], MINT, .79f);
+    action(
+        tonic,
+        () ->
+            GlassMenu.choose(
+                this,
+                "Tonalité",
+                KEYS,
+                key,
+                i -> {
+                  key = i;
+                  tonic.setText(KEYS[i]);
+                }));
+    TextView tone = control(row, R.drawable.ic_sound, PATCH[patch], MINT, 1.25f);
+    action(
+        tone,
+        () ->
+            GlassMenu.choose(
+                this,
+                "Instrument",
+                PATCH,
+                patch,
+                i -> {
+                  patch = i;
+                  tone.setText(PATCH[i]);
+                }));
+    TextView lesson = control(row, R.drawable.ic_book, "Apprendre", MINT, 1.09f);
+    action(
+        lesson,
+        () ->
+            GlassMenu.choose(
+                this,
+                "Atelier",
+                new String[] {
+                  "Jeu libre",
+                  "Tutoriel interactif",
+                  "Étude originale · Marée",
+                  "Étude originale · Reflets",
+                  "Guide des gestes"
+                },
+                mode,
+                i -> {
+                  if (i == 4) {
+                    guide();
+                    return;
+                  }
+                  mode = i;
+                  step = 0;
+                  since = 0;
+                }));
+    record = control(row, R.drawable.ic_record, "WAV", GOLD, .85f);
+    action(
+        record,
+        () -> {
+          if (sound == null) return;
+          File f =
+              new File(
+                  getExternalFilesDir(Environment.DIRECTORY_MUSIC),
+                  "Onde-" + System.currentTimeMillis() + ".wav");
+          if (!sound.recording) Toast.makeText(this, f.toString(), Toast.LENGTH_LONG).show();
+          sound.record(f);
+        });
+    action(control(row, R.drawable.ic_sliders, "Réglages", MINT, 1.02f), this::options);
     setContentView(page);
     if (checkSelfPermission("android.permission.CAMERA") != 0)
       requestPermissions(new String[] {"android.permission.CAMERA"}, 1);
@@ -200,93 +214,95 @@ public class Main extends Activity {
 
   void options() {
     boolean sensitive = getSharedPreferences("tracker", 0).getBoolean("sensitive", true);
-    new AlertDialog.Builder(this)
-        .setTitle("Onde  /  Réglages")
-        .setItems(
-            new String[] {
-              "Profil · " + PROFILE[profile],
-              "Gaucher · " + (swap ? "oui" : "non"),
-              "Mesures · " + (debug ? "oui" : "non"),
-              "Caméra · relancer",
-              "Crédits",
-              "Comparer CPU et GPU · deux paumes",
-              "Revenir au CPU",
-              "Transposition · " + SHIFT[shift],
-              "Détection · " + (sensitive ? "sensible" : "standard")
-            },
-            (d, i) -> {
-              if (i == 0)
-                new AlertDialog.Builder(this)
-                    .setTitle("Performance")
-                    .setItems(
-                        PROFILE,
-                        (a, n) -> {
-                          profile = n;
-                          getPreferences(0).edit().putInt("profile", profile).apply();
-                          restart();
-                        })
-                    .show();
-              if (i == 8) {
-                getSharedPreferences("tracker", 0).edit().putBoolean("sensitive", !sensitive).apply();
-                if (checkSelfPermission("android.permission.CAMERA") == 0) restart();
+    GlassMenu.settings(
+        this,
+        new String[] {
+          "Profil · " + PROFILE[profile],
+          "Gaucher · " + (swap ? "Oui" : "Non"),
+          "Mesures · " + (debug ? "Oui" : "Non"),
+          "Caméra · Relancer",
+          "Crédits",
+          "Test CPU / GPU · Deux paumes",
+          "Revenir au CPU",
+          "Transposition · " + SHIFT[shift],
+          "Détection · " + (sensitive ? "Sensible" : "Standard")
+        },
+        i -> {
+          switch (i) {
+            case 0:
+              GlassMenu.choose(
+                  this,
+                  "Performance",
+                  PROFILE,
+                  profile,
+                  n -> {
+                    profile = n;
+                    getPreferences(0).edit().putInt("profile", n).apply();
+                    if (checkSelfPermission("android.permission.CAMERA") == 0) restart();
+                  });
+              break;
+            case 1:
+              swap = !swap;
+              getPreferences(0).edit().putBoolean("swap", swap).apply();
+              break;
+            case 2:
+              debug = !debug;
+              break;
+            case 3:
+            case 5:
+            case 6:
+              if (checkSelfPermission("android.permission.CAMERA") != 0) {
+                requestPermissions(new String[] {"android.permission.CAMERA"}, 1);
+                return;
               }
-              if (i == 7)
-                new AlertDialog.Builder(this)
-                    .setTitle("Hauteur de la main d’accord")
-                    .setItems(
-                        SHIFT,
-                        (a, n) -> {
-                          shift = n;
-                          getPreferences(0).edit().putInt("shift", n).apply();
-                        })
-                    .show();
-              if (i == 1) {
-                swap = !swap;
-                getPreferences(0).edit().putBoolean("swap", swap).apply();
-              }
-              if (i == 5 || i == 6) {
-                if (checkSelfPermission("android.permission.CAMERA") != 0) {
-                  requestPermissions(new String[] {"android.permission.CAMERA"}, 1);
-                  return;
-                }
-                tune = i == 5;
-                if (!tune)
-                  getSharedPreferences("tracker", 0).edit().putBoolean("gpu", false).apply();
-                restart();
-              }
-              if (i == 2) debug = !debug;
-              if (i == 3) {
-                if (checkSelfPermission("android.permission.CAMERA") == 0) restart();
-                else requestPermissions(new String[] {"android.permission.CAMERA"}, 1);
-              }
-              if (i == 4)
-                new AlertDialog.Builder(this)
-                    .setMessage(
-                        "Onde · adaptation éducative et non commerciale de Gesture Synth par Eric"
-                            + " Wei\n"
-                            + "github.com/ericwei97-cloud/gesture-synth\n\n"
-                            + "Suivi des mains · Google MediaPipe")
-                    .show();
-            })
-        .show();
+              tune = i == 5;
+              if (i == 6)
+                getSharedPreferences("tracker", 0).edit().putBoolean("gpu", false).apply();
+              restart();
+              break;
+            case 4:
+              GlassMenu.info(
+                  this,
+                  "Crédits",
+                  "Onde · Adaptation Android par Tsiaro-niaina\n\n"
+                      + "Création originale · Gesture Synth par Eric Wei\n"
+                      + "github.com/ericwei97-cloud/gesture-synth\n\n"
+                      + "Usage éducatif et non commercial.\n"
+                      + "Suivi des mains · Google MediaPipe");
+              break;
+            case 7:
+              GlassMenu.choose(
+                  this,
+                  "Transposition",
+                  SHIFT,
+                  shift,
+                  n -> {
+                    shift = n;
+                    getPreferences(0).edit().putInt("shift", n).apply();
+                  });
+              break;
+            case 8:
+              getSharedPreferences("tracker", 0).edit().putBoolean("sensitive", !sensitive).apply();
+              if (checkSelfPermission("android.permission.CAMERA") == 0) restart();
+              break;
+          }
+        });
   }
 
   void guide() {
-    new AlertDialog.Builder(this)
-        .setTitle("Jouer avec les deux mains")
-        .setMessage(
-            "Téléphone en paysage, caméra à gauche ou à droite. Paumes vers l’écran, mains non"
-                + " croisées. Les doigts reconnus ont une pointe blanche.\n\n"
-                + "Accord · 1 à 5 doigts pour I à V. Index et auriculaire pour VI, ajoutez le pouce"
-                + " pour VII. Pour le mineur, gardez le poignet fixe et déplacez les doigts vers le"
-                + " bord extérieur. Vers le centre pour le majeur. Transposition optionnelle dans"
-                + " Réglages.\n\n"
-                + "Expression · 1 doigt pour la base, 2 pour le renversement, 3 pour maj7 ou m7, 4"
-                + " pour 7 ou dim7. Pouce écarté pour descendre d’une octave. Levez la main pour le"
-                + " volume, inclinez pour le filtre.\n\n"
-                + "Fermez une main pour couper le son.")
-        .setPositiveButton("Compris", null)
-        .show();
+    GlassMenu.info(
+        this,
+        "Jouer avec les deux mains",
+        "Placez le téléphone en paysage. Gardez les paumes face à l’écran et les poignets dans le"
+            + " cadre. Les pointes blanches indiquent les doigts comptés.\n\n"
+            + "Accord · Levez 1 à 5 doigts pour I à V. Pour VI, levez l’index et l’auriculaire."
+            + " Ajoutez le pouce pour VII.\n\n"
+            + "Mineur · Gardez le poignet fixe et inclinez la paume vers le bord extérieur. Revenez"
+            + " vers le centre pour le majeur.\n\n"
+            + "Expression · 1 doigt pour la base, 2 pour le renversement, 3 pour maj7 ou m7, 4 pour"
+            + " 7 ou dim7. Écartez le pouce pour descendre d’une octave.\n\n"
+            + "Levez la main pour le volume, inclinez-la pour le filtre. Fermez une main pour"
+            + " couper le son.");
   }
 
   void restart() {
@@ -401,7 +417,10 @@ public class Main extends Activity {
   }
 
   class Stage extends View {
-    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final android.graphics.drawable.Drawable mark = getDrawable(R.drawable.onde);
+    final Paint wordmark = new Paint(Paint.ANTI_ALIAS_FLAG);
+    Shader stageTint;
     float[] pos = new float[84];
     int[] links = {
       0, 1, 2, 3, 4, -1, 0, 5, 6, 7, 8, -1, 5, 9, 10, 11, 12, -1, 9, 13, 14, 15, 16, -1, 13, 17, 18,
@@ -418,6 +437,15 @@ public class Main extends Activity {
 
     void background(Canvas canvas, int width, int height) {
       if (grid == null || gridW != width || gridH != height) {
+        stageTint =
+            new LinearGradient(
+                0,
+                dp(60),
+                width,
+                dp(60) + height,
+                new int[] {0xff1a393c, 0xff172932, 0xff16242f, 0xff302d30},
+                new float[] {0f, .38f, .66f, 1f},
+                Shader.TileMode.CLAMP);
         gridW = width;
         gridH = height;
         int spacing = dp(24), offset = dp(16);
@@ -431,13 +459,22 @@ public class Main extends Activity {
             grid[idx++] = dp(60) + offset + y * spacing;
           }
       }
-      paint.setColor(0xff32454d);
-      paint.setStrokeWidth(dp(2));
+      paint.setShader(stageTint);
+      canvas.drawRoundRect(0, dp(60), width, dp(60) + height, dp(18), dp(18), paint);
+      paint.setShader(null);
+      paint.setColor(0x357fa6b0);
+      paint.setStrokeCap(Paint.Cap.ROUND);
+      paint.setStrokeWidth(dp(1));
       canvas.drawPoints(grid, paint);
     }
 
     Stage() {
       super(Main.this);
+      mark.setBounds(0, dp(5), dp(46), dp(51));
+      wordmark.setColor(0xffe6fff6);
+      wordmark.setTextSize(dp(20));
+      wordmark.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+      wordmark.setLetterSpacing(.045f);
     }
 
     void text(Canvas canvas, String str, float x, float y, int size, int color, Paint.Align align) {
@@ -461,13 +498,18 @@ public class Main extends Activity {
         frames = 0;
         last = now;
       }
-      String rec = sound.recording ? "■  Arrêter" : "●  WAV";
-      if (!record.getText().toString().equals(rec)) {
-        record.setText(rec);
-        record.setTextColor(sound.recording ? GOLD : MINT);
+      if (recordingShown != sound.recording) {
+        recordingShown = sound.recording;
+        record.setText(recordingShown ? "Arrêter" : "WAV");
+        record.setTextColor(recordingShown ? GOLD : 0xffebf8f6);
+        recordIcon.setImageResource(recordingShown ? R.drawable.ic_stop : R.drawable.ic_record);
       }
-      text(canvas, "ＯＮＤＥ", dp(10), dp(26), 16, MINT, Paint.Align.LEFT);
-      text(canvas, PROFILE[effective], w - dp(10), dp(26), 13, SOFT, Paint.Align.RIGHT);
+      mark.draw(canvas);
+      canvas.drawText("Onde", dp(49), dp(35), wordmark);
+      String profileName = PROFILE[effective];
+      text(canvas, profileName, w - dp(9), dp(32), 13, SOFT, Paint.Align.RIGHT);
+      paint.setColor(effective == 0 ? GOLD : MINT);
+      canvas.drawCircle(w - dp(19) - paint.measureText(profileName), dp(27), dp(3), paint);
       if (displayed != (c & 0x1ffff)) {
         displayed = c & 0x1ffff;
         chord = label(c);
@@ -482,8 +524,6 @@ public class Main extends Activity {
       }
       text(canvas, chord, w / 2, dp(39), 31, Color.WHITE, Paint.Align.CENTER);
       float top = dp(60), bottom = h - dp(debug ? 61 : 40), height = bottom - top;
-      paint.setColor(0xff17252e);
-      canvas.drawRoundRect(0, top, w, bottom, dp(18), dp(18), paint);
       background(canvas, (int) w, (int) height);
       String message = vision == null ? "Autorisez la caméra dans Réglages" : vision.status;
       if (vision != null) {
@@ -522,8 +562,13 @@ public class Main extends Activity {
           paint.setStrokeWidth(dp(1));
           paint.setColor(0xff55727b);
           canvas.drawRoundRect(
-              (w - fittedW) / 2, imageTop, (w + fittedW) / 2, imageTop + fittedH,
-              dp(6), dp(6), paint);
+              (w - fittedW) / 2,
+              imageTop,
+              (w + fittedW) / 2,
+              imageTop + fittedH,
+              dp(6),
+              dp(6),
+              paint);
           paint.setStyle(Paint.Style.FILL);
         }
         if (mode == 0 && message.isEmpty() && c == 0) {
