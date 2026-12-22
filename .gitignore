@@ -1,0 +1,25 @@
+# Sorties de Cargo et des outils Android
+/target/
+/build/
+*.apk
+*.apk.idsig
+*.apk.sha256
+*.aab
+/Onde-sources.zip
+
+# Signatures et configuration locale
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+local.properties
+.env
+.env.*
+.gradle/
+.idea/
+
+# Relevés d’appareil et enregistrements personnels
+/mesures/
+*.log
+*.wav
