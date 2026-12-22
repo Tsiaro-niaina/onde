@@ -17,3 +17,5 @@ python3 scripts/stats.py --direct <build/test-stats/sample.log
 python3 scripts/stats.py <build/test-stats/sample.log >build/test-stats/report.txt
 grep -q '90° sensible mixte' build/test-stats/report.txt
 grep -q '270° standard vide' build/test-stats/report.txt
+javac -d build/test app/src/main/java/fr/onde/GlassOptics.java tests/GlassOpticsTest.java
+java -ea -cp build/test fr.onde.GlassOpticsTest
