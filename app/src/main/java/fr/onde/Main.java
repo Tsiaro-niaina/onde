@@ -1,0 +1,612 @@
+package fr.onde;
+
+import android.app.*;
+import android.graphics.*;
+import android.hardware.display.DisplayManager;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.io.File;
+import java.nio.ByteBuffer;
+
+public class Main extends Activity {
+  static {
+    System.loadLibrary("onde");
+  }
+
+  static native long gesture(
+      ByteBuffer state,
+      ByteBuffer hands,
+      boolean swap,
+      int key,
+      int patch,
+      long ms,
+      float aspect,
+      int shift);
+
+  static native void render(ByteBuffer state, ByteBuffer pcm, int frames, int rate, int command);
+
+  static native void convert(
+      ByteBuffer y,
+      ByteBuffer u,
+      ByteBuffer v,
+      ByteBuffer out,
+      int w,
+      int h,
+      int ys,
+      int cs,
+      int stride,
+      int rotation);
+
+  static final String[] KEYS = "Do Do♯ Ré Mi♭ Mi Fa Fa♯ Sol La♭ La Si♭ Si".split(" ");
+  static final String[] PATCH = {"Warm Synth", "Bright Synth", "Retro Synth", "Strings", "Horns"};
+  static final String[] PROFILE = {"Économique", "Équilibré", "Haute performance"};
+  static final String[] VOICES = {
+    "fermée", "1 · base", "2 · renversement", "3 · septième", "4 · septième"
+  };
+  static final String[] DEG = {"", "I", "II", "III", "IV", "V", "VI", "VII"};
+  static final int[] OFFSET = {0, 0, 2, 4, 5, 7, 9, 11};
+  static final int MINT = 0xff91eed0, GOLD = 0xffffc591, INK = 0xff101a21, SOFT = 0xffaec1cc;
+  volatile int key = 9, patch, shift;
+  static final String[] SHIFT = {"Désactivée", "Haut +½ ton", "Bas −½ ton", "Haut et bas"};
+  volatile boolean swap;
+  boolean debug;
+  int profile = 1, mode, step;
+  int effective;
+  long nextCheck;
+
+  boolean tune;
+
+  private int heat() {
+    return Build.VERSION.SDK_INT >= 29
+        ? getSystemService(PowerManager.class).getCurrentThermalStatus()
+        : 0;
+  }
+
+  boolean severeLimit() {
+    return heat() >= PowerManager.THERMAL_STATUS_SEVERE
+        || getSystemService(PowerManager.class).isPowerSaveMode();
+  }
+
+  private boolean limited(int heat) {
+    return heat >= PowerManager.THERMAL_STATUS_MODERATE
+        || getSystemService(PowerManager.class).isPowerSaveMode();
+  }
+
+  void adapt(long now) {
+    if (vision == null || now < nextCheck) return;
+    nextCheck = now + 4000;
+    int thermal = heat();
+    vision.severe = thermal >= PowerManager.THERMAL_STATUS_SEVERE;
+    effective = vision.policy.adapt(profile, limited(thermal), vision.stats.avgMs);
+    vision.level = effective;
+  }
+
+  Sound sound;
+  Vision vision;
+  Stage stage;
+  Button record, settings, lesson;
+  long since;
+
+  int dp(int n) {
+    return Math.round(n * getResources().getDisplayMetrics().density);
+  }
+
+  Button button(LinearLayout row, String label, Runnable click) {
+    Button b = new Button(this);
+    b.setAllCaps(false);
+    b.setTextSize(14);
+    b.setText(label);
+    b.setTextColor(MINT);
+    b.setBackgroundColor(0xff192932);
+    b.setPadding(0, 0, 0, 0);
+    b.setOnClickListener(v -> click.run());
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
+    lp.setMargins(dp(2), 0, dp(2), 0);
+    row.addView(b, lp);
+    return b;
+  }
+
+  protected void onCreate(Bundle b) {
+    super.onCreate(b);
+    shift = getPreferences(0).getInt("shift", 0);
+    profile = getPreferences(0).getInt("profile", 1);
+    swap = getPreferences(0).getBoolean("swap", false);
+    tune = b == null && getIntent().getBooleanExtra("tune", false);
+    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    LinearLayout page = new LinearLayout(this);
+    page.setOrientation(LinearLayout.VERTICAL);
+    page.setBackgroundColor(INK);
+    page.setOnApplyWindowInsetsListener(
+        (v, i) -> {
+          v.setPadding(
+              i.getSystemWindowInsetLeft() + dp(8),
+              i.getSystemWindowInsetTop(),
+              i.getSystemWindowInsetRight() + dp(8),
+              i.getSystemWindowInsetBottom() + dp(6));
+          return i;
+        });
+    stage = new Stage();
+    page.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+    LinearLayout row = new LinearLayout(this);
+    page.addView(row);
+    Button tonic = button(row, KEYS[key], () -> {});
+    tonic.setOnClickListener(
+        v ->
+            new AlertDialog.Builder(this)
+                .setTitle("Tonalité")
+                .setItems(
+                    KEYS,
+                    (d, i) -> {
+                      key = i;
+                      tonic.setText(KEYS[i]);
+                    })
+                .show());
+    Button tone = button(row, PATCH[patch], () -> {});
+    tone.setOnClickListener(
+        v ->
+            new AlertDialog.Builder(this)
+                .setTitle("Instrument")
+                .setItems(
+                    PATCH,
+                    (d, i) -> {
+                      patch = i;
+                      tone.setText(PATCH[i]);
+                    })
+                .show());
+    lesson =
+        button(
+            row,
+            "Apprendre",
+            () ->
+                new AlertDialog.Builder(this)
+                    .setTitle("Atelier")
+                    .setItems(
+                        new String[] {
+                          "Jeu libre",
+                          "Tutoriel interactif",
+                          "Étude originale · Marée",
+                          "Étude originale · Reflets",
+                          "Guide des gestes"
+                        },
+                        (d, i) -> {
+                          if (i == 4) {
+                            guide();
+                            return;
+                          }
+                          mode = i;
+                          step = 0;
+                          since = 0;
+                        })
+                    .show());
+    record =
+        button(
+            row,
+            "●  WAV",
+            () -> {
+              if (sound == null) return;
+              File f =
+                  new File(
+                      getExternalFilesDir(Environment.DIRECTORY_MUSIC),
+                      "Onde-" + System.currentTimeMillis() + ".wav");
+              if (!sound.recording) Toast.makeText(this, f.toString(), Toast.LENGTH_LONG).show();
+              sound.record(f);
+            });
+    settings = button(row, "Réglages", this::options);
+    setContentView(page);
+    if (checkSelfPermission("android.permission.CAMERA") != 0)
+      requestPermissions(new String[] {"android.permission.CAMERA"}, 1);
+  }
+
+  void options() {
+    boolean sensitive = getSharedPreferences("tracker", 0).getBoolean("sensitive", true);
+    new AlertDialog.Builder(this)
+        .setTitle("Onde  /  Réglages")
+        .setItems(
+            new String[] {
+              "Profil · " + PROFILE[profile],
+              "Gaucher · " + (swap ? "oui" : "non"),
+              "Mesures · " + (debug ? "oui" : "non"),
+              "Caméra · relancer",
+              "Crédits",
+              "Comparer CPU et GPU · deux paumes",
+              "Revenir au CPU",
+              "Transposition · " + SHIFT[shift],
+              "Détection · " + (sensitive ? "sensible" : "standard")
+            },
+            (d, i) -> {
+              if (i == 0)
+                new AlertDialog.Builder(this)
+                    .setTitle("Performance")
+                    .setItems(
+                        PROFILE,
+                        (a, n) -> {
+                          profile = n;
+                          getPreferences(0).edit().putInt("profile", profile).apply();
+                          restart();
+                        })
+                    .show();
+              if (i == 8) {
+                getSharedPreferences("tracker", 0).edit().putBoolean("sensitive", !sensitive).apply();
+                if (checkSelfPermission("android.permission.CAMERA") == 0) restart();
+              }
+              if (i == 7)
+                new AlertDialog.Builder(this)
+                    .setTitle("Hauteur de la main d’accord")
+                    .setItems(
+                        SHIFT,
+                        (a, n) -> {
+                          shift = n;
+                          getPreferences(0).edit().putInt("shift", n).apply();
+                        })
+                    .show();
+              if (i == 1) {
+                swap = !swap;
+                getPreferences(0).edit().putBoolean("swap", swap).apply();
+              }
+              if (i == 5 || i == 6) {
+                if (checkSelfPermission("android.permission.CAMERA") != 0) {
+                  requestPermissions(new String[] {"android.permission.CAMERA"}, 1);
+                  return;
+                }
+                tune = i == 5;
+                if (!tune)
+                  getSharedPreferences("tracker", 0).edit().putBoolean("gpu", false).apply();
+                restart();
+              }
+              if (i == 2) debug = !debug;
+              if (i == 3) {
+                if (checkSelfPermission("android.permission.CAMERA") == 0) restart();
+                else requestPermissions(new String[] {"android.permission.CAMERA"}, 1);
+              }
+              if (i == 4)
+                new AlertDialog.Builder(this)
+                    .setMessage(
+                        "Onde · adaptation éducative et non commerciale de Gesture Synth par Eric"
+                            + " Wei\n"
+                            + "github.com/ericwei97-cloud/gesture-synth\n\n"
+                            + "Suivi des mains · Google MediaPipe")
+                    .show();
+            })
+        .show();
+  }
+
+  void guide() {
+    new AlertDialog.Builder(this)
+        .setTitle("Jouer avec les deux mains")
+        .setMessage(
+            "Téléphone en paysage, caméra à gauche ou à droite. Paumes vers l’écran, mains non"
+                + " croisées. Les doigts reconnus ont une pointe blanche.\n\n"
+                + "Accord · 1 à 5 doigts pour I à V. Index et auriculaire pour VI, ajoutez le pouce"
+                + " pour VII. Pour le mineur, gardez le poignet fixe et déplacez les doigts vers le"
+                + " bord extérieur. Vers le centre pour le majeur. Transposition optionnelle dans"
+                + " Réglages.\n\n"
+                + "Expression · 1 doigt pour la base, 2 pour le renversement, 3 pour maj7 ou m7, 4"
+                + " pour 7 ou dim7. Pouce écarté pour descendre d’une octave. Levez la main pour le"
+                + " volume, inclinez pour le filtre.\n\n"
+                + "Fermez une main pour couper le son.")
+        .setPositiveButton("Compris", null)
+        .show();
+  }
+
+  void restart() {
+    nextCheck = 0;
+    if (vision != null) vision.close();
+    if (sound != null && checkSelfPermission("android.permission.CAMERA") == 0) {
+      effective = limited(heat()) ? 0 : profile;
+      sound.command = 0;
+      sound.lastFrame = 0;
+      ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+      getSystemService(ActivityManager.class).getMemoryInfo(info);
+      if (info.lowMemory && tune) {
+        tune = false;
+        Toast.makeText(this, "Mémoire limitée · CPU", Toast.LENGTH_SHORT).show();
+      }
+      vision = new Vision(this, sound, effective, tune, info.lowMemory);
+      tune = false;
+    }
+  }
+
+  // A landscape-to-landscape turn need not recreate the Activity.
+  private final DisplayManager.DisplayListener displayChanges =
+      new DisplayManager.DisplayListener() {
+        public void onDisplayAdded(int id) {}
+
+        public void onDisplayRemoved(int id) {}
+
+        public void onDisplayChanged(int id) {
+          Display display = getWindowManager().getDefaultDisplay();
+          if (vision != null
+              && display.getDisplayId() == id
+              && vision.turn(display.getRotation())) {
+            since = 0;
+            java.util.Arrays.fill(stage.pos, 0);
+            stage.invalidate();
+          }
+        }
+      };
+
+  protected void onResume() {
+    super.onResume();
+    getSystemService(DisplayManager.class).registerDisplayListener(displayChanges, null);
+    since = 0;
+    stage.invalidate();
+    sound = new Sound();
+    sound.start();
+    if (checkSelfPermission("android.permission.CAMERA") == 0) restart();
+  }
+
+  public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+    super.onRequestPermissionsResult(code, p, r);
+    if (r.length > 0 && r[0] == 0 && vision == null) restart();
+  }
+
+  protected void onPause() {
+    getSystemService(DisplayManager.class).unregisterDisplayListener(displayChanges);
+    if (vision != null) vision.close();
+    vision = null;
+    if (sound != null) {
+      sound.shutdown();
+    }
+    sound = null;
+    super.onPause();
+  }
+
+  // Targets encode degree, minor flag and voicing. Sustained matches advance the lesson.
+  final int[][] scores = {
+    {},
+    {17, 25, 17, 18, 33, 49, 57, 65},
+    {17, 20, 21, 17, 30, 20, 69, 17},
+    {57, 28, 51, 30, 34, 69, 49}
+  };
+  final String[] tips = {
+    "Deux index levés · pouces repliés",
+    "Poignet fixe · penchez la main d’accord vers le bord",
+    "Revenez vers le centre, index toujours levés",
+    "Accord · 2 doigts",
+    "Expression · 2 doigts",
+    "Expression · 3 doigts",
+    "Accord · inclinez vers l’extérieur",
+    "Revenez en majeur · expression à 4 doigts"
+  };
+
+  String label(int c) {
+    if (c == 0) return "—";
+    boolean m = (c & 8) != 0;
+    int v = c >> 4 & 7;
+    return KEYS[((c >> 9 & 15) + OFFSET[c & 7] + (c >> 8 & 1) + 12 - (c >> 16 & 1)) % 12]
+        + (v == 4 ? (m ? "dim7" : "7") : v == 3 ? (m ? "m7" : "maj7") : m ? "m" : "")
+        + (v == 2 ? " inv." : "");
+  }
+
+  String prompt(int c) {
+    int[] score = scores[mode];
+    if (step >= score.length) return "Séquence réussie  ✓";
+    int goal = score[step];
+    long now = SystemClock.uptimeMillis();
+    if ((c & 0x101ff) != goal) since = 0;
+    else if (since == 0) since = now;
+    else if (now - since > 650) {
+      step++;
+      since = 0;
+      return "Bien joué";
+    }
+    return (step + 1)
+        + " / "
+        + score.length
+        + "     "
+        + label(goal | key << 9)
+        + "   ·   "
+        + (mode == 1 ? tips[step] : "degré " + DEG[goal & 7] + "   /   expression " + (goal >> 4));
+  }
+
+  class Stage extends View {
+    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    float[] pos = new float[84];
+    int[] links = {
+      0, 1, 2, 3, 4, -1, 0, 5, 6, 7, 8, -1, 5, 9, 10, 11, 12, -1, 9, 13, 14, 15, 16, -1, 13, 17, 18,
+      19, 20, -1, 17, 0
+    };
+    int frames, fps;
+    long last, refresh;
+    int displayed = -1;
+    int lastPose = -1;
+    String chordGuide = "", exprGuide = "";
+    String chord = "", free = "", metrics = "";
+    float[] grid;
+    int gridW, gridH;
+
+    void background(Canvas canvas, int width, int height) {
+      if (grid == null || gridW != width || gridH != height) {
+        gridW = width;
+        gridH = height;
+        int spacing = dp(24), offset = dp(16);
+        int nx = Math.max(0, (width - offset + spacing - 1) / spacing);
+        int ny = Math.max(0, (height - offset + spacing - 1) / spacing);
+        grid = new float[nx * ny * 2];
+        int idx = 0;
+        for (int x = 0; x < nx; x++)
+          for (int y = 0; y < ny; y++) {
+            grid[idx++] = offset + x * spacing;
+            grid[idx++] = dp(60) + offset + y * spacing;
+          }
+      }
+      paint.setColor(0xff32454d);
+      paint.setStrokeWidth(dp(2));
+      canvas.drawPoints(grid, paint);
+    }
+
+    Stage() {
+      super(Main.this);
+    }
+
+    void text(Canvas canvas, String str, float x, float y, int size, int color, Paint.Align align) {
+      paint.setTextAlign(align);
+      paint.setColor(color);
+      paint.setTextSize(dp(size));
+      canvas.drawText(str, x, y, paint);
+    }
+
+    protected void onDraw(Canvas canvas) {
+      if (sound == null) return;
+      if (vision == null || vision.idle) postInvalidateDelayed(100);
+      else postInvalidateOnAnimation();
+      float w = getWidth(), h = getHeight();
+      int c = System.nanoTime() - sound.lastFrame < 450000000L ? sound.command : 0;
+      long now = SystemClock.uptimeMillis();
+      adapt(now);
+      frames++;
+      if (now - last >= 1000) {
+        fps = Math.round(frames * 1000f / (now - last));
+        frames = 0;
+        last = now;
+      }
+      String rec = sound.recording ? "■  Arrêter" : "●  WAV";
+      if (!record.getText().toString().equals(rec)) {
+        record.setText(rec);
+        record.setTextColor(sound.recording ? GOLD : MINT);
+      }
+      text(canvas, "ＯＮＤＥ", dp(10), dp(26), 16, MINT, Paint.Align.LEFT);
+      text(canvas, PROFILE[effective], w - dp(10), dp(26), 13, SOFT, Paint.Align.RIGHT);
+      if (displayed != (c & 0x1ffff)) {
+        displayed = c & 0x1ffff;
+        chord = label(c);
+        free =
+            c == 0
+                ? "Présentez vos deux mains, paumes vers l’écran"
+                : "Degré "
+                    + DEG[c & 7]
+                    + ((c & 256) != 0 ? "  +½ ton" : "")
+                    + ((c & 65536) != 0 ? "  −½ ton" : "")
+                    + ((c & 128) != 0 ? "  −8ve" : "");
+      }
+      text(canvas, chord, w / 2, dp(39), 31, Color.WHITE, Paint.Align.CENTER);
+      float top = dp(60), bottom = h - dp(debug ? 61 : 40), height = bottom - top;
+      paint.setColor(0xff17252e);
+      canvas.drawRoundRect(0, top, w, bottom, dp(18), dp(18), paint);
+      background(canvas, (int) w, (int) height);
+      String message = vision == null ? "Autorisez la caméra dans Réglages" : vision.status;
+      if (vision != null) {
+        synchronized (vision.points) {
+          for (int i = 0; i < 84; i++)
+            pos[i] =
+                vision.points[i] == 0 || pos[i] == 0
+                    ? vision.points[i]
+                    : pos[i] + 0.46f * (vision.points[i] - pos[i]);
+        }
+        int pose = System.nanoTime() - sound.lastFrame > 450000000L ? 0 : vision.pose;
+        if (lastPose != pose) {
+          lastPose = pose;
+          int degree = (pose >> 16) & 7;
+          chordGuide =
+              (pose & 64) == 0
+                  ? "ACCORD · —"
+                  : "ACCORD · "
+                      + (degree == 0 ? "fermé" : DEG[degree])
+                      + ((pose & 32) != 0 ? " · MINEUR" : " · MAJEUR");
+          exprGuide =
+              (pose & 0x4000) == 0
+                  ? "EXPRESSION · —"
+                  : "EXPRESSION · "
+                      + VOICES[Integer.bitCount((pose >> 8) & 15)]
+                      + ((pose & 4096) != 0 ? " · −8ve" : "");
+        }
+        CameraGeometry view = vision.geometry;
+        float available = Math.max(1, height - dp(30));
+        float fittedW = view == null ? w : view.fitWidth(w, available);
+        float fittedH = view == null ? available : fittedW / view.aspect;
+        float imageTop = top + dp(23) + (available - fittedH) * 0.5f;
+        if (view != null && fittedH > 1 && (debug || (pose & 0x4040) != 0x4040)) {
+          // Mark the actual camera frame while the player is positioning both hands.
+          paint.setStyle(Paint.Style.STROKE);
+          paint.setStrokeWidth(dp(1));
+          paint.setColor(0xff55727b);
+          canvas.drawRoundRect(
+              (w - fittedW) / 2, imageTop, (w + fittedW) / 2, imageTop + fittedH,
+              dp(6), dp(6), paint);
+          paint.setStyle(Paint.Style.FILL);
+        }
+        if (mode == 0 && message.isEmpty() && c == 0) {
+          if ((pose & 0x4040) == 0x40) message = "Main d’expression manquante · reculez légèrement";
+          if ((pose & 0x4040) == 0x4000) message = "Main d’accord manquante · reculez légèrement";
+        }
+        for (int side = 0; side < 2; side++) {
+          boolean chord = (side == 0) != swap;
+          int color = chord ? MINT : GOLD;
+          text(
+              canvas,
+              chord ? chordGuide : exprGuide,
+              side == 0 ? dp(14) : w - dp(14),
+              top + dp(20),
+              11,
+              color,
+              side == 0 ? Paint.Align.LEFT : Paint.Align.RIGHT);
+          if (pos[side * 42 + 18] < 0.01f || System.nanoTime() - sound.lastFrame > 450000000L)
+            continue;
+          paint.setStrokeWidth(dp(2));
+          paint.setColor(color);
+          float prevX = 0, prevY = 0;
+          for (int joint : links) {
+            if (joint < 0) {
+              prevX = 0;
+              continue;
+            }
+            int idx = side * 42 + joint * 2;
+            float x = CameraGeometry.mirrorX(pos[idx], w, fittedW);
+            float y = imageTop + fittedH * pos[idx + 1];
+            if (prevX != 0) canvas.drawLine(prevX, prevY, x, y, paint);
+            boolean tip = joint != 0 && joint % 4 == 0;
+            int mask = chord ? pose : pose >> 8;
+            boolean raised = tip && (mask & (joint == 4 ? 16 : 1 << (joint / 4 - 2))) != 0;
+            if (raised) paint.setColor(Color.WHITE);
+            canvas.drawCircle(x, y, dp(raised ? 5 : tip ? 3 : 2), paint);
+            paint.setColor(color);
+            prevX = x;
+            prevY = y;
+          }
+        }
+        paint.setColor(GOLD);
+        canvas.drawRoundRect(
+            dp(8),
+            bottom - dp(5),
+            dp(8) + (w - dp(16)) * (c >> 16 & 254) / 255f,
+            bottom - dp(2),
+            3,
+            3,
+            paint);
+      }
+      if (sound.error != null) message = sound.error;
+      text(
+          canvas,
+          message.isEmpty() ? (mode == 0 ? free : prompt(c)) : message,
+          w / 2,
+          bottom + dp(26),
+          15,
+          Color.WHITE,
+          Paint.Align.CENTER);
+      if (debug && vision != null) {
+        if (now >= refresh) {
+          refresh = now + 250;
+          metrics =
+              "UI "
+                  + fps
+                  + " fps   •   "
+                  + (vision.tracker.gpu ? "GPU" : "CPU")
+                  + " "
+                  + vision.stats.fps
+                  + " fps / "
+                  + vision.stats.avgMs
+                  + " ms   •   Image→DSP "
+                  + sound.delay
+                  + " ms   •   File "
+                  + sound.queued
+                  + " ms   •   Coupures "
+                  + sound.skips
+                  + "   •   WAV perdu "
+                  + sound.lost;
+        }
+        text(canvas, metrics, w / 2, h - dp(10), 11, SOFT, Paint.Align.CENTER);
+      }
+    }
+  }
+}
